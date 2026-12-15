@@ -4,8 +4,15 @@
 > `~/.config/turmeric/experiments.tur`, the REPL banner shows the resolved
 > experiment set, and an `experiments.status` control command reports the
 > resolved names and source for smoke tests. `tur` (v0.62.0) reads the user
-> file and `build.tur` `:enable` itself, so Trowel does not forward
+> file and `build.tur` `:experiments` itself, so Trowel does not forward
 > `--enable=` — it reads the files only for display.
+> **Corrected 2026-12-15:** this plan, and the code until then, read the
+> manifest's key as `:enable`. Turmeric's manifest key is `:experiments`
+> (`pkg.c`); `:enable` is the user file's key only. So the banner ignored
+> every real `build.tur`, and the tests wrote a `(:enable [...])` form `tur`
+> itself ignores. Fixed in `src/repl/experiment_flags.cpp`, and
+> `tests/smoke/test_experiment_flags.py` now checks the resolved set against
+> `tur experiments` for each manifest shape.
 > **Related:** [`engine-selection.md`](engine-selection.md) (shipped; shares
 > the `MakeTurInvocation` seam).
 
@@ -17,12 +24,12 @@ priority:
    or a debug menu action always wins. Trowel does not synthesize these;
    it just passes them through when present.
 2. **Project's `build.tur`** — if the current project's manifest declares
-   `:enable [...]`, that is the project owner's decision and Trowel is a
+   `:experiments [...]`, that is the project owner's decision and Trowel is a
    viewer for it.
 3. **User settings file** — a hand-editable turmeric file at
    `$XDG_CONFIG_HOME/turmeric/experiments.tur` (falls back to
    `QStandardPaths::AppConfigLocation` / turmeric). Applied only when the
-   project has no `:enable` key.
+   project has no `:experiments` key.
 
 There is no in-app checkbox UI for v1. A gear icon on the toolbar opens
 the settings file in the OS default editor; the user edits it and
@@ -32,17 +39,19 @@ listing UI would drift the moment a flag graduates or shelves.
 
 ## Why a `.tur` file, not TOML
 
-The manifest already has an `:enable`/`:allow-experimental` vocabulary
-for exactly this concept. Reusing it, in a file that lives outside any
-particular project, buys:
+The manifest already has an experiments list for exactly this concept
+(`:experiments [...]` there; the user file spells the key `:enable`).
+Reusing it, in a file that lives outside any particular project, buys:
 
 - **One parser.** Turmeric's manifest reader already validates names
   against `EXPERIMENTS[]`, emits TUR-W0060/W0061 lifecycle warnings, and
   honors `expires_at`. A TOML file forces Trowel to reimplement each of
   those checks and keep them in sync as flags come and go.
 - **One mental model.** A user who has read the `build.tur` docs already
-  knows the syntax. "Same keys, no project context" is a smaller ask than
-  "learn a second schema."
+  knows the syntax. "Same list, no project context" is a smaller ask than
+  "learn a second schema" -- though the key differs (`:enable` here,
+  `:experiments` in a manifest), which is exactly the trap this plan fell
+  into.
 - **A tool-neutral file.** Placing it at `~/.config/turmeric/` (not
   `~/.config/turmeric/trowel/`) means the same file can eventually be
   honored by `tur check` in a scratch directory, the LSP, and the REPL
@@ -59,8 +68,8 @@ state — they belong on the turmeric side of the split.
 ```turmeric
 ;; ~/.config/turmeric/experiments.tur
 ;;
-;; Names must match `tur experiments`. Unknown names surface a first-class
-;; diagnostic from turmeric — Trowel does not validate them.
+;; Names must match `tur experiments`. An unknown name stops every `tur`
+;; command, the REPL included, with TUR-E0310 — Trowel does not validate them.
 
 :enable [forall-kinds
          forall-constraints
@@ -77,8 +86,8 @@ state — they belong on the turmeric side of the split.
 
 ### Precedence with `build.tur`
 
-`build.tur`'s `:enable` list wins outright when present — including an
-explicit empty `:enable []`, which means "this project opted out." No
+`build.tur`'s `:experiments` list wins outright when present — including an
+explicit empty `:experiments []`, which means "this project opted out." No
 merging: a project that carries the manifest key has decided which
 experiments its code needs, and silently unioning the user's set would
 turn a green suite red for reasons the project owner never signed off
@@ -86,8 +95,8 @@ on.
 
 ## Wiring into the REPL  [shipped — preferred path]
 
-Turmeric v0.62.0 reads `~/.config/turmeric/experiments.tur` and `build.tur`'s
-`:enable` key itself. Trowel does not forward `--enable=` on the command line
+Turmeric v0.62.0 reads `~/.config/turmeric/experiments.tur`'s `:enable` key
+and `build.tur`'s `:experiments` key itself. Trowel does not forward `--enable=` on the command line
 — `tur repl` and `tur build` pick up the files on their own. Trowel's job is
 limited to:
 
@@ -99,14 +108,17 @@ limited to:
 `build.tur` and `experiments.tur` for display only. It returns
 `{names, source, optedOut}`:
 
-1. If a `build.tur` upward from `workingDir` has an `:enable` list,
-   return it (possibly empty — an explicit `:enable []` means "opted out").
+1. If the nearest manifest upward from `workingDir` (`build.tur`, else
+   `build.tur.sweet`) has an `:experiments` list, return it (possibly empty —
+   an explicit `:experiments []` means "opted out").
 2. Else return the user file's `:enable`.
 3. Else return `{}`.
 
-The `build.tur` reader is a small scanner (skip `;` comments and
-`#| ... |#` blocks, find `:enable` followed by `[`, collect symbol tokens
-until `]`). The user file uses the same scanner. If either doesn't match
+The reader is a small tokenizer (skip `;` comments, `#| ... |#` blocks and
+string contents; find the key as a token followed by a flat `[...]` list, or
+in the user file one bare name; entries may be symbols, keywords or strings,
+and a keyword's `:` is dropped, as `tur` does). Both files use it, each with
+its own key. If either doesn't match
 the trivial shape (e.g. computed at read time), fall through to the next
 source — do not attempt to embed a full turmeric evaluator in Trowel.
 
@@ -162,10 +174,14 @@ Flags…" (non-macOS) and in the app menu (macOS).
 - `experiments.status` reports empty when no source is set.
 - User file with `:enable [reflected-measures]`: `experiments.status` reports
   the name and `source: "user settings"`.
-- `build.tur` with `:enable [repl-jit-inline-c]` overrides the user file:
+- `build.tur` with `:experiments [compiled-repl]` overrides the user file:
   `experiments.status` reports `source: "build.tur"`.
-- `build.tur` with explicit empty `:enable []`: `experiments.status` reports
-  `opted_out: true`, `source: "build.tur"`.
+- `build.tur` with explicit empty `:experiments []`: `experiments.status`
+  reports `opted_out: true`, `source: "build.tur"`.
+- For seven manifest shapes (symbol; keyword and string entries; empty;
+  the user file's `(:enable ...)` in a manifest; the key only in a comment;
+  only in a string; a `build.tur.sweet`), the resolved set equals what
+  `tur experiments` itself reports enabled.
 - REPL banner shows the experiment names and source.
 - REPL banner shows `experiments: none` when no flags are set.
 - Malformed `experiments.tur`: treated as no user-level flags, no crash.

@@ -338,6 +338,22 @@ if(_turmeric_key)
         ${turmeric_prebuilt_SOURCE_DIR}/lib/libturt_runtime.a
         ${turmeric_prebuilt_SOURCE_DIR}/lib/libturt_preamble.a
     )
+    # libtur_mir.a is the MIR JIT that libturi's interpreter calls C through:
+    # without it (and the provider PluginHost installs at startup) every
+    # `extern-c` in a plugin -- the whole `ffi` capability -- quietly returns
+    # nil. Every archive since v0.60.1 ships it (x86-64 and arm64 hosts); it
+    # must come after libturi.a, whose JIT objects reference it. The FFI
+    # thunks it compiles need no system headers, so a plugin's FFI works on a
+    # machine with no C toolchain. On macOS the JIT needs the allow-jit
+    # entitlement (resources/trowel.entitlements).
+    set(_tur_mir "${turmeric_prebuilt_SOURCE_DIR}/lib/libtur_mir.a")
+    if(EXISTS "${_tur_mir}")
+        target_link_libraries(trowel_lib PRIVATE "${_tur_mir}")
+        target_compile_definitions(trowel_lib PRIVATE TROWEL_TURI_JIT=1)
+    else()
+        message(WARNING "Turmeric archive has no lib/libtur_mir.a: plugin FFI "
+                        "(extern-c) will be unavailable")
+    endif()
     # SYSTEM: turi/value.h is a C header whose inline constructors use C99
     # compound literals and mixed designated initializers. Under C++ with
     # -Wpedantic -Werror, GCC rejects those ("ISO C++ forbids compound-literals",
@@ -406,6 +422,10 @@ if(APPLE)
         "${CMAKE_SOURCE_DIR}/resources/trowel.entitlements"
         CACHE FILEPATH
         "Path to the entitlements plist used when codesigning Trowel.app.")
+    set(TROWEL_CODESIGN_TOOLCHAIN_ENTITLEMENTS
+        "${CMAKE_SOURCE_DIR}/resources/turmeric.entitlements"
+        CACHE FILEPATH
+        "Path to the entitlements plist used when codesigning the bundled Turmeric toolchain.")
 
     if(NOT TROWEL_CODESIGN_IDENTITY STREQUAL "")
         # Bundle the Qt frameworks (and platform/style plugins) INTO the app so
@@ -441,6 +461,7 @@ if(APPLE)
                 "${TROWEL_CODESIGN_IDENTITY}"
                 "${TROWEL_CODESIGN_ENTITLEMENTS}"
                 "$<TARGET_BUNDLE_DIR:trowel>"
+                "${TROWEL_CODESIGN_TOOLCHAIN_ENTITLEMENTS}"
             COMMENT "Codesigning Trowel.app with ${TROWEL_CODESIGN_IDENTITY}"
             VERBATIM
         )

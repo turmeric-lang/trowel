@@ -71,8 +71,24 @@ static TuriValue native_register_command(TuriEnv* env, TuriValue* args,
     // Both stay valid until the plugin unloads, which removes this command.
     TuriValue closure = args[4];
     PluginHost* host = c->host;
-    cmd.handler = [host, env, closure] {
-        host->callClosure(env, closure, {});
+    MainWindow* window = c->window;
+    const QString id = cmd.id;
+    const QString title = cmd.title;
+    cmd.handler = [host, window, env, closure, id, title] {
+        // A command the user just ran must not fail without a word: an error
+        // (a refused `extern-c`, an unbound name, a bad argument) goes to the
+        // log and the status bar, as a hook's goes to the log.
+        const TuriValue result = host->callClosure(env, closure, {});
+        if (!turi_is_error(result)) return;
+        const char* why = turi_error_message(result);
+        const QString msg = QString::fromUtf8(why ? why : "(unknown error)");
+        qWarning("[PluginHost] command %s failed: %s", qPrintable(id), qPrintable(msg));
+        if (window) {
+            window->statusBar()->show();
+            window->statusBar()->showMessage(
+                QStringLiteral("%1 failed: %2").arg(title.isEmpty() ? id : title, msg),
+                8000);
+        }
     };
 
     c->registry->add(cmd);

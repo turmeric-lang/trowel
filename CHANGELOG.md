@@ -15,7 +15,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   TUR-E0717, and `tur fmt` migrates it), and a qualified reference to a name a
   module does not export (`mod/private-fn`) is now an error instead of a runtime
   lookup. The `simd` and `r7rs-segmented-stack` experiments have graduated, and
-  `compiled-repl` and `refined-fn-types` are new in Preferences.
+  `compiled-repl` and `refined-fn-types` are new experiments you can turn on
+  in Experiment Flags….
 
 ### Added (Turmeric v0.73.0)
 - **Browse the docs by tag.** A Categories | Tags switch above the docs

@@ -112,10 +112,14 @@ jobs:
 
       - name: Report the bundled Turmeric
         run: |
+          # Every target ships the prefix layout (bin/tur) since Turmeric
+          # v0.47.0; the flat `tur` at the archive root is what this looked
+          # for before, which is why it warned "no Turmeric was bundled" on
+          # Linux and macOS for every pin since.
           if [ "${{ matrix.name }}" = "Windows" ]; then
             TUR=build/_deps/turmeric_prebuilt-src/bin/tur.exe
           else
-            TUR=build/_deps/turmeric_prebuilt-src/tur
+            TUR=build/_deps/turmeric_prebuilt-src/bin/tur
           fi
           if [ -x "$TUR" ]; then "$TUR" --version; else
             echo "::warning::no Turmeric was bundled for ${{ matrix.name }}"

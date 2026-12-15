@@ -9,11 +9,11 @@
 
 (handle (do-work)
   (Log [msg] k)
-    (do (println msg) (resume k (nil-value))))
+    (do (println msg) (resume k nil)))
 
 (handle (do-work)
   (Log [msg] k)
-    (do (println msg) (println "-- logged") (resume k (nil-value))))
+    (do (println msg) (println "-- logged") (resume k nil)))
 
 ;; An effect with a non-void result lets the handler supply a value.
 (defeffect Ask [] :int)

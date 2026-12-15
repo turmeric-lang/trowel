@@ -2458,8 +2458,8 @@ void MainWindow::startDebugSession(bool replay) {
     // That stopped being true in Turmeric v0.44.0: "`tur dap` and `tur trace`
     // now instrument top-level programs, not only `(main)` ... the launch path
     // now pre-scans for a top-level `main` and arms the debugger around the file
-    // load itself when there isn't one."  Trowel bundles v0.46.0, so breakpoints
-    // in a top-level file bind and the debugger stops.
+    // load itself when there isn't one."  The bundled `tur` is newer than that,
+    // so breakpoints in a top-level file bind and the debugger stops.
     //
     // Removed rather than reworded: it told the user to restructure their
     // program to work around a limitation that no longer exists, which is worse
@@ -3783,7 +3783,7 @@ void MainWindow::goToLine() {
     int line = 0, col = 1;
     const int colon = text.indexOf(':');
     if (colon >= 0) {
-        line = text.left(col).toInt();
+        line = text.left(colon).toInt();
         col = text.mid(colon + 1).toInt();
         if (col < 1) col = 1;
     } else {
@@ -3797,7 +3797,7 @@ void MainWindow::goToLine() {
     auto* sci = v->sciWidget();
     if (sci) {
         sci->scrollCaret();
-        sci->setFocus(Qt::OtherFocusReason);
+        sci->QWidget::setFocus(Qt::OtherFocusReason);  // qualified: see EditorView::focusEditor
     }
 }
 

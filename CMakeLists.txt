@@ -194,12 +194,12 @@ endif()
 # source of truth: the per-arch SHA-256s below are pinned to this exact tag, so
 # the version must not be independently overridable via -D (which would leave a
 # stale cached value pointing at mismatched hashes).
-set(TROWEL_TURMERIC_VERSION "v0.62.0")
+set(TROWEL_TURMERIC_VERSION "v0.73.0")
 # The docs pack is platform-independent, so one hash covers every host. It is
 # pinned to the same tag as the toolchain: the in-app docs must describe the
 # `tur` the user is running, not whatever the website serves today. Bump both
 # together; the hash is the docs line of the release's sha256sums.txt.
-set(TROWEL_TURMERIC_DOCS_SHA "f6216f0b7186f3ece00fe1c7128b80a9d0dffe3a446b6ef5c447af83db9013c9")
+set(TROWEL_TURMERIC_DOCS_SHA "191af648e96785326d069b6077ed6bc61bcc1f87edbe58c184e9a0bbbfacb5bd")
 
 # Select the release asset + its SHA-256 for this platform/arch. Hashes are from
 # the release's sha256sums.txt.
@@ -218,22 +218,22 @@ if(APPLE)
     if(CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64" OR
        CMAKE_OSX_ARCHITECTURES MATCHES "arm64")
         set(_turmeric_key "macos-arm64")
-        set(_turmeric_sha "643ffcee2c5434d28b3e2862b1afc759cc62929beeb936de7a22af0ce8b67342")
+        set(_turmeric_sha "39154537018400a31f47d1fb7abdb85fc3f00c5c0feafd010911f853521420e6")
     endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
         set(_turmeric_key "linux-x86_64")
-        set(_turmeric_sha "5fbb8ba6893a20ad3b38b5eca5d2e657fcbd26488d473c58f55e5bd103922878")
+        set(_turmeric_sha "a77dc1ebd31f1d15734fa79cb379a9376c95d21bbcc05a4c29e0a4874bf907ea")
     elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
         set(_turmeric_key "linux-aarch64")
-        set(_turmeric_sha "0baf34cb664d8531d760a325c16ae350acf637637032f94ba99103196f4284a5")
+        set(_turmeric_sha "c80649cc760e2d87988ac031764d0488ced2e0a453846a2afd0dc0cf9a0bf0fd")
     endif()
 elseif(WIN32)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^([Aa][Mm][Dd]64|x86_64|X86)$" OR
        CMAKE_SIZEOF_VOID_P EQUAL 8)
         set(_turmeric_key "windows-x86_64")
         set(_turmeric_ext "zip")
-        set(_turmeric_sha "06fcb6084e9f71fda7e7ee90041873909018c31d8736b759de0bee9abc501ae2")
+        set(_turmeric_sha "e6ace11f70502fe2edb9d594e9114119351dcd9f4d30732e015b7cfff1999d45")
     endif()
 endif()
 
@@ -338,7 +338,31 @@ if(_turmeric_key)
         ${turmeric_prebuilt_SOURCE_DIR}/lib/libturt_runtime.a
         ${turmeric_prebuilt_SOURCE_DIR}/lib/libturt_preamble.a
     )
-    target_include_directories(trowel_lib PRIVATE
+    # SYSTEM: turi/value.h is a C header whose inline constructors use C99
+    # compound literals and mixed designated initializers. Under C++ with
+    # -Wpedantic -Werror, GCC rejects those ("ISO C++ forbids compound-literals",
+    # "either all initializer clauses should be designated or none") -- which
+    # turned the Linux and Windows (MinGW) CI builds red the day libturi was
+    # linked in. The clang-only pragmas in src/plugin/turi_api.h never covered
+    # GCC. A system include dir silences warnings from a header we do not own
+    # on every compiler, and keeps -Werror for Trowel's own code.
+    #
+    # That covers the compound literals but not the second diagnostic: in C++20
+    # mode GCC makes a brace list that designates SOME clauses a hard error
+    # (`(TuriValue){TURI_INT, .as_int = i}`), and no flag or pragma reaches it.
+    # So stage a copy of value.h with the leading tag designated too -- the form
+    # turi_nil() already uses -- in an include dir searched BEFORE the archive's.
+    # The rewrite is a no-op on a header that is already uniform, so it retires
+    # itself once upstream fixes the header; see
+    # docs/reported/turi-value-h-not-cxx-under-gcc.md.
+    set(_turi_compat_dir "${CMAKE_BINARY_DIR}/turi-compat/include")
+    file(READ "${turmeric_prebuilt_SOURCE_DIR}/include/turi/value.h" _turi_value_h)
+    string(REGEX REPLACE "\\(TuriValue\\)\\{(TURI_[A-Z_]+)," "(TuriValue){.tag = \\1,"
+           _turi_value_h "${_turi_value_h}")
+    file(CONFIGURE OUTPUT "${_turi_compat_dir}/turi/value.h"
+         CONTENT "${_turi_value_h}" @ONLY)
+    target_include_directories(trowel_lib SYSTEM PRIVATE
+        "${_turi_compat_dir}"
         ${turmeric_prebuilt_SOURCE_DIR}/include
     )
     # libturi needs pthread and dl (statically linked, so repeat them here).

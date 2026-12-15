@@ -37,6 +37,13 @@ PluginHost::PluginHost(MainWindow* mainWindow, QObject* parent)
     // No colour: output is not a terminal in the embedded context.
     turi_init(false);
 
+#ifdef TROWEL_TURI_JIT
+    // Give the interpreter its FFI before any env exists: a plugin granted
+    // the `ffi` capability calls C through `extern-c`, and without a provider
+    // each one binds to a stub that returns nil -- no error, no diagnostic.
+    tur_jit_ffi_install();
+#endif
+
     // Create an unrestricted env.  turi_env_new auto-loads the stdlib preload
     // (collections, typeclasses, macros, native stubs) so basic Turmeric
     // forms like (+ 1 2) and (vec-of ...) work out of the box.

@@ -210,3 +210,22 @@ loads skip the prompt unless the manifest changes.
 - **Fuel.** Sandboxed envs keep libturi's default step-fuel limit, which
   bounds a runaway hook.
 - Tests: `tests/smoke/test_plugin_isolation.py`.
+- **`ffi` needs the JIT's provider** (fixed 2026-12-15). libturi's
+  interpreter calls C through the MIR JIT, and only once the host has called
+  `tur_jit_ffi_install()`; until then every `extern-c` bound to a stub that
+  returned nil, so a plugin granted `ffi` got nil from every C call, with no
+  error. Trowel now links `libtur_mir.a` and installs the provider in
+  `PluginHost`'s constructor. The thunks it compiles need no system headers,
+  so this works on a machine with no C toolchain; on macOS it needs the
+  `allow-jit` entitlement. Without `ffi`, a call is refused with "extern-c
+  '<name>' is not allowed in a sandboxed environment", and a misspelt C name
+  is an error rather than nil. Resolution is against Trowel's own process:
+  libc and what Trowel links. A library the plugin `dlopen`s first is
+  reachable too, except under macOS's library validation, which a signed
+  Trowel keeps (see `docs/plans/codesigning-plan.md`). Upstream:
+  `docs/reported/libturi-ffi-provider-not-exposed.md`. Tests:
+  `tests/smoke/test_plugin_ffi.py`.
+- **A failing command says why.** A command handler used to drop the
+  closure's result, so a plugin command that errored did nothing visible. Its
+  error now goes to the log and, for 8 seconds, the status bar ("<title>
+  failed: <message>"), as a hook's goes to the log.

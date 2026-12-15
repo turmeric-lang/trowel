@@ -7,7 +7,7 @@
 ;; they check.
 (def nav-total 10)
 (defn nav-double [n : int] : int (* n 2))
-(defstruct NavPoint :copy [x : int y : int])
+(defstruct ^copy NavPoint [x : int y : int])
 (defmacro nav-twice [x] x)
 
 ;; nav-total appears in this comment, and below inside a string literal.

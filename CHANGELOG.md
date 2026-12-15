@@ -8,6 +8,28 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Changed (Turmeric v0.73.0)
+- **Bundled Turmeric is now v0.73.0** (from v0.62.0), toolchain and docs pack
+  both. Language changes you may notice: type-declaration flags go before the
+  name (`(defstruct ^copy Point ...)`; the old `:copy` spelling is error
+  TUR-E0717, and `tur fmt` migrates it), and a qualified reference to a name a
+  module does not export (`mod/private-fn`) is now an error instead of a runtime
+  lookup. The `simd` and `r7rs-segmented-stack` experiments have graduated, and
+  `compiled-repl` and `refined-fn-types` are new in Preferences.
+
+### Fixed
+- **Linux and Windows builds.** Both had failed since libturi was linked in for
+  plugins: GCC rejects `turi/value.h` as C++ (see
+  `docs/reported/turi-value-h-not-cxx-under-gcc.md`). Two GCC-only warnings in
+  Trowel's own code went with it. One was a real bug: Go to Line called
+  Scintilla's `setFocus(bool)` instead of Qt's, so the editor did not take
+  keyboard focus after the jump.
+- **Go to Line with a column** (`12:3`) read only the first digit of the line
+  number, so it jumped to line 1.
+- **The Algebraic Effects example** used `nil-value`, which only the REPL's
+  preload defines. Saved and run with `tur run`, or checked by `tur check`, it
+  failed to elaborate. It now resumes with `nil`.
+
 ### Added
 - **Plugin isolation.** Each plugin now runs in its own sandboxed Turmeric
   environment, so plugins no longer see each other's definitions and reloading

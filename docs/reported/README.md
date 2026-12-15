@@ -7,6 +7,14 @@ individual report files hold the detail.
 
 ---
 
+## Upstream reports — v0.73.0 bump
+
+| Report | Severity | Status |
+|---|---|---|
+| [turi-value-h-not-cxx-under-gcc](turi-value-h-not-cxx-under-gcc.md) | high (Linux/Windows build) | worked around in `CMakeLists.txt`; upstream fix not yet filed |
+
+---
+
 ## Upstream reports — filed, fixed, and two of them wrong
 
 Defects in the Turmeric toolchain found while bringing Trowel onto `v0.60.1`.

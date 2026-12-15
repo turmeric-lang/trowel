@@ -136,7 +136,13 @@ def test_cached_denial_skips_prompt(tmp_path, trowel_session):
 
 HELPER = '(defmodule helper\n  (export answer)\n  (def answer 42))\n'
 LIB_HELPER = HELPER.replace('defmodule helper', 'defmodule lib/helper')
+# `run` is exported because the command reaches it as `importer/run` from
+# outside the module. Turmeric v0.62.0 let that through as a runtime dispatch;
+# since v0.73.0 a qualified reference to a private name is an elaboration error
+# ("symbol 'run' is not exported from module 'importer'"), which failed the
+# whole plugin load and read as an import failure.
 IMPORTER = '''(defmodule importer
+  (export run)
   (import {path} :refer [answer])
   (defn run [] (trowel-set-text (int->str answer))))
 (trowel-register-command "imp.cmd" "imp" "Test" "" (fn [] (importer/run)))

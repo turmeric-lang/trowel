@@ -14,7 +14,10 @@ namespace {
 //   macOS:  ⌘ = Cmd (Qt "Ctrl"), ⌃ = Control (Qt "Meta"), ⌥ = Alt, ⇧ = Shift
 //   Linux/Win: Ctrl = Control, Alt = Alt, Shift = Shift
 
-QList<QKeySequence> mac(Command cmd) {
+// Only one table is called per platform; like other() below, this one is
+// [[maybe_unused]] so GCC's -Werror=unused-function does not fail the
+// Linux and Windows builds (clang does not flag it, so macOS never did).
+[[maybe_unused]] QList<QKeySequence> mac(Command cmd) {
     switch (cmd) {
     // --- File ---
     case Command::New:              return {QKeySequence("Ctrl+N")};

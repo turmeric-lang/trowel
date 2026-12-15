@@ -8,9 +8,12 @@
 > the resolved engine, binary, and env for smoke tests.
 > **Related:** [`experiment-flags.md`](experiment-flags.md) (also not
 > started; shares the same argv seam).
+> **Updated 2026-12-15 (Turmeric v0.73.0):** the "REPL is always
+> tree-walked" context below is no longer the whole story, and the setting
+> does reach the REPL; see "Since v0.73.0" at the end of Context.
 
 Turmeric v0.59.0 added `--engine` to `tur run` and the `TUR_ENGINE` env var to
-both `tur run` and `tur build`. The bundled binary is v0.62.0, so all three
+both `tur run` and `tur build`. The bundled binary was v0.62.0 when this shipped (v0.73.0 now), so all three
 engines (`cc`, `jit`, `interp`) are available. `tur build` does NOT accept
 `--engine` on argv (exit 2, usage error) but DOES honor `TUR_ENGINE` in the
 environment. The setting is therefore injected as an env var, not an argv
@@ -46,6 +49,39 @@ Scoping the feature to that is not a compromise — it is the honest extent of
 what the setting can do. A dropdown labelled as though it governs the REPL
 would be a lie in the UI.
 
+### Since v0.73.0: the REPL uses the JIT too
+
+Three things changed under the context above; the plan's scope (Build / Run)
+did not, but its claim that the setting is invisible to the REPL did:
+
+- **Inline-C definitions at the prompt are JIT-compiled by default.** The
+  `repl-jit-inline-c` experiment graduated in the 0.65 line: on every `TUR_JIT`
+  build (every release archive) a `defn` with a ```` ```c ```` body typed at
+  the prompt, or reached through Evaluate's `(load ...)`, is compiled by MIR
+  rather than emulated. `TUR_REPL_JIT_INLINE_C=0` is the off switch. Other
+  prompt forms are still tree-walked.
+- **The Engine setting does reach `tur repl`.** `MakeTurInvocation` injects
+  `TUR_ENGINE` into every call site, the REPL's included, and `tur repl`
+  resolves the engine like `tur run` does (`cmd_eval.c:919-934` upstream):
+  with `jit`, a project with a `build.tur` is loaded into the REPL through
+  the JIT in process, instead of `tur build --shared` with `cc` and a
+  `dlopen`. Prompt evaluation is unchanged. So the setting is observable in
+  the REPL, but only in how a spice project is loaded.
+- **`compiled-repl`** (an experiment since 0.72) compiles every turn. It is
+  off unless enabled in Experiment Flags, and it currently breaks Evaluate:
+  a `(load ...)`ed file's output repeats on every later turn (upstream
+  `docs/reported/compiled-repl-load-reruns-top-level-effects.md`).
+
+Consequences for Trowel, all handled 2026-12-15:
+
+- On macOS the signed `tur` needs `com.apple.security.cs.allow-jit` (and,
+  for the `cc` + `dlopen` spice path, `disable-library-validation`):
+  `resources/turmeric.entitlements`, checked by the release workflow.
+- With Engine set to `jit`, every run prints six c2mir warnings about the
+  preamble before the program's output (upstream
+  `docs/reported/jit-c2mir-warnings-on-every-program.md`). Trowel passes
+  them through; they are not about the user's code.
+
 ## Goals
 
 - One user-visible setting choosing the engine for **Build Project / Run**.
@@ -57,7 +93,9 @@ would be a lie in the UI.
 
 ## Non-goals
 
-- Changing the REPL's or evaluate's engine (see Context — not possible today).
+- Changing the REPL's or evaluate's engine for prompt evaluation (see
+  Context — not possible). The setting does reach `tur repl`, but only for
+  how a spice project is loaded ("Since v0.73.0").
 - Applying the engine to `tur lsp` or `tur format`. Neither executes user code;
   `lsp/serverPath` can even point at a *different binary* entirely
   (`lsp_manager.cpp:54`).
@@ -193,6 +231,12 @@ of preference:
    per resolved binary, cache it against the binary's path + mtime.
 2. Offer all three, and surface the failure clearly when Run fails — inferior,
    because the error arrives late and looks like a Trowel bug.
+
+*Status 2026-12-15:* still deferred, and less urgent: every release archive
+(macOS arm64, Linux x86-64 and aarch64, Windows x86-64) carries the engine,
+so `jit` is satisfiable everywhere Trowel ships. Windows has one gap: c2mir
+needs the MinGW headers there (upstream
+`docs/reported/jit-windows-needs-the-mingw-include-dir.md`).
 
 Do not parse `tur experiments` output for this. It is formatted for humans, it
 answers the wrong question (experiment enablement, not engine presence), and it

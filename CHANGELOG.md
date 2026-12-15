@@ -30,11 +30,34 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   warnings are logged. The `plugin.status` control method lists every plugin
   with its load state and diagnostics, and any bundled or user keymap that
   failed to load.
+- **Plugins granted `ffi` can call C.** Every `extern-c` call in a plugin
+  used to return nil, because libturi only calls C once the host installs the
+  JIT's FFI provider (see `docs/reported/libturi-ffi-provider-not-installed.md`).
+  Trowel now does, and links the JIT library it needs. It works without a C
+  toolchain on the machine. Without the capability, or with a misspelt C name,
+  the call is now an error that says so.
+- **A plugin command that fails says why**, in the status bar and the log,
+  instead of doing nothing.
 - **`mise.toml` installs Turmeric** through the
   [asdf-turmeric](https://github.com/turmeric-lang/asdf-turmeric) plugin, pinned
   to the same version Trowel bundles.
 
 ### Fixed
+- **macOS: the REPL's JIT under the signed app.** The release build signs the
+  bundled `tur` with the hardened runtime, which refuses JIT memory without
+  the `allow-jit` entitlement -- and since Turmeric 0.65 the REPL compiles
+  inline-C definitions through the JIT by default, as do the `jit` engine and
+  the `compiled-repl` experiment. `tur` now has its own entitlements
+  (`resources/turmeric.entitlements`: `allow-jit`, plus
+  `disable-library-validation` so the REPL can load a project library it just
+  built), Trowel gets `allow-jit` for plugin FFI, and the release workflow
+  runs the signed `tur` through the JIT before notarizing.
+- **The REPL banner's experiments for a project.** It read `:enable` from
+  `build.tur`, but a manifest lists experiments under `:experiments` (`:enable`
+  is the user file's key), so it ignored every project's list and showed the
+  user file's instead. It now reads `:experiments` (from `build.tur.sweet`
+  too), and agrees with `tur experiments`. The experiments file Trowel creates
+  now says that an unknown name stops every `tur` command.
 - **Typed plugin code can use the string helpers.** In a plugin's sandboxed
   environment `str-concat`, `int->str`, `show-int`, `show-float` and `sym->str`
   were untyped, so a typed `defn` returning `cstr` from them failed to

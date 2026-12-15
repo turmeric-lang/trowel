@@ -103,13 +103,25 @@ Responsibilities:
 
 Minimum entitlements for a hardened-runtime Qt app that spawns a subprocess:
 
+> **Superseded 2026-12-15** (Turmeric v0.73.0): the bundled `tur` and
+> Trowel both JIT now, and `tur` loads libraries it did not sign. The list
+> below is the original analysis; what ships is in
+> [`signing-and-notarization.md`](../guides/signing-and-notarization.md):
+> `resources/turmeric.entitlements` (`allow-jit`,
+> `disable-library-validation`) for `tur`, `resources/trowel.entitlements`
+> (`allow-jit`) for Trowel.
+
 - `com.apple.security.cs.allow-unsigned-executable-memory` — probably NOT
   needed; Qt doesn't JIT. Start without it, add only if the app fails to
-  launch under hardened runtime.
+  launch under hardened runtime. *(Still not needed on arm64: MIR uses
+  `MAP_JIT` there, which is what `allow-jit` covers.)*
 - `com.apple.security.cs.disable-library-validation` — needed if the bundled
   `tur` dlopens plugins that aren't signed by the same team. Start without;
-  add if runtime signals it.
-- `com.apple.security.cs.allow-jit` — not needed.
+  add if runtime signals it. *(It does: the spice REPL dlopens the project
+  library `tur` builds with the user's `cc`. Granted to `tur` only.)*
+- `com.apple.security.cs.allow-jit` — not needed. *(Wrong since Turmeric's
+  MIR JIT shipped on by default: `tur` JITs REPL inline-C definitions, and
+  Trowel JITs plugin FFI thunks. Granted to both.)*
 - `com.apple.security.get-task-allow` — dev-only; leave OFF for release.
 - File access entitlements are inherited from the sandbox, and Trowel is
   not sandboxed. No `com.apple.security.app-sandbox`.

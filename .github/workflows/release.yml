@@ -95,6 +95,29 @@ jobs:
           security find-identity -v -p codesigning
           cmake --build build
 
+      # The hardened runtime refuses MAP_JIT memory to a binary without the
+      # allow-jit entitlement, and the bundled `tur` JITs by default (REPL
+      # inline-C definitions, the jit engine). Run the SIGNED toolchain out of
+      # the bundle before notarizing, so a missing entitlement fails the
+      # release instead of every user's REPL. See resources/*.entitlements.
+      - name: Check the signed bundle can JIT
+        run: |
+          APP=build/trowel.app
+          TUR="$APP/Contents/Resources/turmeric/bin/tur"
+          # Captured first: under the step's pipefail a `codesign | grep -q`
+          # can fail on SIGPIPE when grep stops reading early.
+          TUR_ENT="$(codesign -d --entitlements - --xml "$TUR" 2>&1)"
+          APP_ENT="$(codesign -d --entitlements - --xml "$APP/Contents/MacOS/trowel" 2>&1)"
+          grep -q com.apple.security.cs.allow-jit <<<"$TUR_ENT"
+          grep -q com.apple.security.cs.disable-library-validation <<<"$TUR_ENT"
+          grep -q com.apple.security.cs.allow-jit <<<"$APP_ENT"
+          WORK="$(mktemp -d)"
+          printf '(defn main [] : int (println (+ 7.1 1.25)) 0)\n' > "$WORK/jit.tur"
+          test "$("$TUR" jit "$WORK/jit.tur" 2>/dev/null)" = "8.35"
+          printf '(defn add3 [x : int] : int\n  ```c\n  return x + 3;\n  ```)\n(add3 4)\n' > "$WORK/repl.in"
+          "$TUR" repl < "$WORK/repl.in" 2>&1 | tee "$WORK/repl.out"
+          grep -q '^=> 7$' "$WORK/repl.out"
+
       - name: Store notarization credentials
         run: |
           xcrun notarytool store-credentials trowel-notary \

@@ -14,7 +14,7 @@
       "match"    (trowel-insert-snippet "(match ${1:expr}\n  ${2:pat} ${3:body}\n  ${0:else})")
       "def"      (trowel-insert-snippet "(def ${1:name} ${0:val})")
       "fn"       (trowel-insert-snippet "(fn [${1:args}]\n  ${0:body})")
-      _          (trowel-status-message (str "No snippet for: " word)))))
+      _          (trowel-status-message (str-concat "No snippet for: " word)))))
 
 (trowel-register-command
   "snippets.expand"

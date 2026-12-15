@@ -17,7 +17,35 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lookup. The `simd` and `r7rs-segmented-stack` experiments have graduated, and
   `compiled-repl` and `refined-fn-types` are new in Preferences.
 
+### Added (Turmeric v0.73.0)
+- **Browse the docs by tag.** A Categories | Tags switch above the docs
+  pane's nav regroups the guides by the tags v0.73.0's docs pack carries, as
+  Try Turmeric's docs pane does: tags in alphabetical order, untagged guides
+  under `other`, a guide with several tags listed under each. The home page's
+  Browse section follows it, and the choice is remembered.
+- **Plugin load errors carry their diagnostics.** A plugin that fails to load
+  now reports the first error with its file, line and code (for example
+  `plugin.tur:1:1: error [TUR-E0717]: ...`) instead of a bare failure, and its
+  warnings are logged. The `plugin.status` control method lists every plugin
+  with its load state and diagnostics, and any bundled or user keymap that
+  failed to load.
+- **`mise.toml` installs Turmeric** through the
+  [asdf-turmeric](https://github.com/turmeric-lang/asdf-turmeric) plugin, pinned
+  to the same version Trowel bundles.
+
 ### Fixed
+- **Typed plugin code can use the string helpers.** In a plugin's sandboxed
+  environment `str-concat`, `int->str`, `show-int`, `show-float` and `sym->str`
+  were untyped, so a typed `defn` returning `cstr` from them failed to
+  elaborate and every use warned TUR-W0040 (see
+  `docs/reported/libturi-preload-natives-are-untyped.md`).
+- **The Snippets plugin's "No snippet for" message** called `str`, which a
+  plugin environment does not have, so the status bar stayed empty. It is now
+  shown.
+- **Go to Line landed one line too far** (and one column right): `12` put the
+  caret at the start of line 13. A line past the end of the file now goes to
+  the last line instead of doing nothing, and a column past the end of a line
+  stops at its end.
 - **Linux and Windows builds.** Both had failed since libturi was linked in for
   plugins: GCC rejects `turi/value.h` as C++ (see
   `docs/reported/turi-value-h-not-cxx-under-gcc.md`). Two GCC-only warnings in

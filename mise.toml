@@ -1,2 +1,11 @@
+# `tur` on PATH for working on Trowel itself. The app does not use this: it
+# bundles the toolchain pinned by TROWEL_TURMERIC_VERSION in CMakeLists.txt.
+# Keep the two in step so the `tur` you test against by hand is the one Trowel
+# ships.
 [tools]
-turmeric = "0.42.2"
+turmeric = "0.73.0"
+
+# Not in mise's registry, so name the asdf plugin; without this a fresh
+# `mise install` cannot resolve `turmeric` at all.
+[plugins]
+turmeric = "https://github.com/turmeric-lang/asdf-turmeric"

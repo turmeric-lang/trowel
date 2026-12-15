@@ -249,6 +249,13 @@ private slots:
     void onSettingsChanged(const QStringList& keys);
     void rebuildWindowMenu();
     void goToLine();
+public:
+    // Go to Line without the dialog: parse "LINE" or "LINE:COL" (1-based) and
+    // move the caret there, focusing the editor.  False when the spec does not
+    // parse.  Public for the control socket's editor.go_to_line, so the smoke
+    // suite drives the same parser the dialog does.
+    bool goToLineSpec(const QString& spec);
+private slots:
     void toggleComment();
     void indentSelection();
     void outdentSelection();
@@ -275,6 +282,8 @@ public:
 
     // Public so the control socket handler can run commands by id.
     CommandRegistry* commandRegistry() { return commandRegistry_; }
+    // Likewise for `plugin.status`.  Null when no libturi was linked.
+    PluginHost* pluginHost() { return pluginHost_.get(); }
 
 public:
     // One visited caret position, for Back/Forward.

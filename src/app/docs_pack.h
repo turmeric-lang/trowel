@@ -17,6 +17,7 @@ struct DocsEntry {
     QString category;     // guides: "Getting Started"; api: "core", "r7rs", ...
     QString description;
     QStringList symbols;  // api only
+    QStringList tags;     // guides only, from v0.73.0's pack; empty when untagged
     QString added;        // ISO date, "2026-08-20"
     QString words;        // pre-lowercased search blob from index.json
 };
@@ -50,6 +51,17 @@ public:
 
     // Distinct categories of a section, in first-seen order.
     QStringList categories(DocsEntry::Section section) const;
+
+    // Guide tags, the way the website's By Tag view and Try Turmeric's docs
+    // pane group them: alphabetical, with the pseudo-tag "other" (every
+    // untagged guide) last.  Empty when no guide carries a tag -- a pack built
+    // before guides were tagged -- so there is nothing to switch to.
+    static constexpr const char* kOtherTag = "other";
+    bool hasTags() const;
+    QStringList guideTags() const;
+    // Guides filed under `tag`, in index order.  A guide with several tags is
+    // under each of them; "other" holds the untagged ones.
+    QVector<const DocsEntry*> guidesWithTag(const QString& tag) const;
 
     // The article body: an HTML fragment. Empty when it can't be read.
     QString articleHtml(const DocsEntry& entry) const;

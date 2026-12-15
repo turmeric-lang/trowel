@@ -11,7 +11,8 @@ individual report files hold the detail.
 
 | Report | Severity | Status |
 |---|---|---|
-| [turi-value-h-not-cxx-under-gcc](turi-value-h-not-cxx-under-gcc.md) | high (Linux/Windows build) | worked around in `CMakeLists.txt`; upstream fix not yet filed |
+| [turi-value-h-not-cxx-under-gcc](turi-value-h-not-cxx-under-gcc.md) | high (Linux/Windows build) | worked around in `CMakeLists.txt`; fixed upstream on turmeric branch `claude/loving-ritchie-ebu3kr` (not yet released) |
+| [libturi-preload-natives-are-untyped](libturi-preload-natives-are-untyped.md) | medium (typed plugin code fails, W0040 noise) | string helpers worked around in `PluginHost`; upstream fix not yet filed |
 
 ---
 

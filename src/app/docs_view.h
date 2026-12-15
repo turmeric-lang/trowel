@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QVector>
 
+class QButtonGroup;
 class QComboBox;
 class QLineEdit;
 class QTextBrowser;
@@ -47,6 +48,18 @@ public:
     QString codeSyntax() const;
     void setCodeSyntax(const QString& syntax);
 
+    // How the nav's Guides section is grouped: "category" (the default) or
+    // "tag" -- the same two names as the website's guides index and Try
+    // Turmeric's docs pane.  Remembered across launches.  Anything else reads
+    // as "category", and so does "tag" when the pack has no tags (the switch
+    // is hidden then).
+    QString guideView() const;
+    void setGuideView(const QString& view);
+    bool tagSwitchVisible() const;
+    // The Guides section's groups as the nav shows them: {name, paths}.
+    // Empty while a search is filtering the nav.
+    QVector<QPair<QString, QStringList>> guideGroups() const;
+
     Kind kind() const override { return Kind::Docs; }
     QString displayName() const override { return QStringLiteral("Turmeric Docs"); }
 
@@ -61,6 +74,8 @@ private:
     struct Location { QString path; QString anchor; };
 
     void buildNav();
+    // The Guides section's grouping under the current view.
+    QVector<QPair<QString, QVector<const DocsEntry*>>> guideGrouping() const;
     void fillSearchResults(const QString& query);
     void render(const Location& loc, bool pushHistory);
     QString homeHtml() const;
@@ -76,6 +91,9 @@ private:
     QToolButton* forwardButton_ = nullptr;
     QToolButton* homeButton_ = nullptr;
     QComboBox* syntaxBox_ = nullptr;
+    QWidget* viewSwitch_ = nullptr;
+    QButtonGroup* viewGroup_ = nullptr;
+    QString guideView_ = QStringLiteral("category");
 
     QString currentPath_;
     QVector<Location> history_;

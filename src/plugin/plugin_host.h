@@ -102,6 +102,35 @@ public:
     // check), or TURI_CAP_NONE.  For tests and diagnostics.
     TuriCaps grantedCaps(const QString& name) const;
 
+    // Every discovered plugin and whether it loaded, with the error when it
+    // did not.  Feeds the `plugin.status` control command, so the smoke suite
+    // can assert that every BUNDLED plugin loads -- `tur check` cannot vet
+    // them (they call trowel-* natives it has never heard of), so a language
+    // change that breaks one is otherwise only a line on stderr.
+    // One diagnostic libturi reported while a plugin loaded.
+    struct PluginDiag {
+        int level = 0;  // 0 error, 1 warning, 2 note, 3 help
+        QString code;   // "TUR-E0717", or empty
+        QString file;
+        int line = 0;
+        int col = 0;
+        QString message;
+        QString toString() const;  // "file:line:col: [code] message"
+    };
+    struct PluginStatus {
+        QString name;
+        QString path;
+        bool bundled = false;
+        bool disabled = false;
+        bool loaded = false;
+        QString error;  // empty unless the last load attempt failed
+        QVector<PluginDiag> diagnostics;  // from the last load attempt
+    };
+    QVector<PluginStatus> pluginStatus() const;
+
+    // Keymap and syntax scripts that failed to evaluate: path -> message.
+    QHash<QString, QString> scriptFailures() const { return scriptFailures_; }
+
     // Wire the command registry and hook bus.  Called by MainWindow after
     // constructing the host and before loadAll().
     void setRegistry(CommandRegistry* registry) { registry_ = registry; }
@@ -154,6 +183,9 @@ private:
     };
     QHash<QString, PluginSource> discovered_;  // name → where it lives
     QHash<QString, PluginRecord> plugins_;     // name → loaded plugin
+    QHash<QString, QString> pluginErrors_;     // name → last load failure
+    QHash<QString, QVector<PluginDiag>> pluginDiags_;  // name → its load's diagnostics
+    QHash<QString, QString> scriptFailures_;   // keymap/syntax path → failure
 
     bool loadPlugin(const QString& name, const PluginSource& src);
     void unloadPlugin(const QString& name);

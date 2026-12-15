@@ -8,6 +8,7 @@
 #include "app/settings.h"
 #include "app/window_manager.h"
 #include "plugin/command_registry.h"
+#include "plugin/plugin_host.h"
 #include "debug/breakpoint_model.h"
 #include "debug/debug_session.h"
 #include "editor/editor_view.h"
@@ -31,6 +32,7 @@
 #include <QMimeData>
 #include <QUrl>
 #include <QJsonArray>
+#include <QStatusBar>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMenuBar>
@@ -1379,7 +1381,13 @@ QJsonObject DocsState(DocsView* d) {
         {"results", QJsonArray::fromStringList(d->resultPaths())},
         {"recent", QJsonArray::fromStringList(d->recentPaths())},
         {"text", d->plainText()},
+        {"guide_view", d->guideView()},
+        {"tag_switch", d->tagSwitchVisible()},
     };
+    QJsonArray groups;
+    for (const auto& [name, paths] : d->guideGroups())
+        groups.append(QJsonObject{{"name", name}, {"paths", QJsonArray::fromStringList(paths)}});
+    o["guide_groups"] = groups;
     return o;
 }
 
@@ -1390,6 +1398,7 @@ void HandleDocsOpen(MainWindow* w, const QJsonObject& args, const Reply& reply) 
     // openDocs ignores an empty query; an explicit "" here means "clear it".
     if (args.contains("query")) d->setQuery(args["query"].toString());
     if (args.contains("code_syntax")) d->setCodeSyntax(args["code_syntax"].toString());
+    if (args.contains("guide_view")) d->setGuideView(args["guide_view"].toString());
     if (args.contains("home") && args["home"].toBool()) d->showHome();
     reply(DocsState(d), nullptr);
 }
@@ -2031,6 +2040,81 @@ void HandleCommandRun(MainWindow* w, const QJsonObject& args,
     reply(Ok(), nullptr);
 }
 
+// editor.go_to_line {spec} -- Go to Line without its dialog: the same
+// parser and jump.  `{ok}` is false when the spec does not parse.
+void HandleEditorGoToLine(MainWindow* w, const QJsonObject& args,
+                          const Reply& reply) {
+    if (!RequireEditor(w, reply)) return;
+    QJsonObject o;
+    o["ok"] = w->goToLineSpec(args.value("spec").toString());
+    reply(o, nullptr);
+}
+
+// window.focus_info -- which widget has keyboard focus, coarsely: the
+// editor, the REPL, or something else.
+void HandleWindowFocusInfo(MainWindow* w, const QJsonObject& /*args*/,
+                           const Reply& reply) {
+    QWidget* f = QApplication::focusWidget();
+    QJsonObject o;
+    EditorView* e = w->editorView();
+    const bool inEditor = e && e->sciWidget() &&
+        (f == e->sciWidget() || e->sciWidget()->isAncestorOf(f));
+    o["editor"] = inEditor;
+    o["widget"] = f ? QString::fromLatin1(f->metaObject()->className()) : QString();
+    reply(o, nullptr);
+}
+
+// window.status_message -- the status bar's current (temporary) message.
+void HandleWindowStatusMessage(MainWindow* w, const QJsonObject& /*args*/,
+                               const Reply& reply) {
+    QJsonObject o;
+    o["message"] = w->statusBar()->currentMessage();
+    reply(o, nullptr);
+}
+
+// plugin.status -- every discovered plugin, whether it loaded and why not,
+// plus keymap/syntax scripts that failed.  `available` is false when this
+// build has no libturi (no prebuilt Turmeric for the host).
+void HandlePluginStatus(MainWindow* w, const QJsonObject& /*args*/,
+                        const Reply& reply) {
+    QJsonObject o;
+    PluginHost* host = w->pluginHost();
+    o["available"] = host && host->isAvailable();
+    QJsonArray plugins;
+    QJsonObject scripts;
+    if (host) {
+        for (const auto& st : host->pluginStatus()) {
+            QJsonObject p;
+            p["name"] = st.name;
+            p["path"] = st.path;
+            p["bundled"] = st.bundled;
+            p["disabled"] = st.disabled;
+            p["loaded"] = st.loaded;
+            p["error"] = st.error;
+            QJsonArray diags;
+            for (const auto& d : st.diagnostics) {
+                QJsonObject dj;
+                dj["level"] = d.level;
+                dj["code"] = d.code;
+                dj["file"] = d.file;
+                dj["line"] = d.line;
+                dj["col"] = d.col;
+                dj["message"] = d.message;
+                dj["text"] = d.toString();
+                diags.append(dj);
+            }
+            p["diagnostics"] = diags;
+            plugins.append(p);
+        }
+        const auto failures = host->scriptFailures();
+        for (auto it = failures.constBegin(); it != failures.constEnd(); ++it)
+            scripts[it.key()] = it.value();
+    }
+    o["plugins"] = plugins;
+    o["script_failures"] = scripts;
+    reply(o, nullptr);
+}
+
 void Dispatch(WindowManager* windows, QPointer<ControlConnection> conn,
               const QString& cmd, const QJsonObject& args, Reply reply) {
     if (!windows) { ReplyErr(reply, "no_registry", "window registry not available"); return; }
@@ -2057,6 +2141,10 @@ void Dispatch(WindowManager* windows, QPointer<ControlConnection> conn,
     if (cmd == "menu.invoke")          { HandleMenuInvoke(w, args, reply); return; }
     if (cmd == "menu.list")            { HandleMenuList(w, args, reply); return; }
     if (cmd == "command.run")          { HandleCommandRun(w, args, reply); return; }
+    if (cmd == "plugin.status")        { HandlePluginStatus(w, args, reply); return; }
+    if (cmd == "window.status_message") { HandleWindowStatusMessage(w, args, reply); return; }
+    if (cmd == "window.focus_info")    { HandleWindowFocusInfo(w, args, reply); return; }
+    if (cmd == "editor.go_to_line")    { HandleEditorGoToLine(w, args, reply); return; }
     if (cmd == "window.screenshot")    { HandleWindowScreenshot(w, args, reply); return; }
 
     if (cmd == "editor.open")          { HandleEditorOpen(w, args, reply); return; }

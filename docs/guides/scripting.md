@@ -121,6 +121,8 @@ when the active tab is not an editor.
 | `window.set_splitter` | `{pos}` or `{sizes: [...]}` | sets the splitter |
 | `window.drop` | `{paths: [...]}` | synthesizes a file drag/drop; `{accepted}` |
 | `window.screenshot` | `{path}` | writes a PNG; `{path, width, height}` |
+| `window.status_message` | — | `{message}`: the status bar's current message |
+| `window.focus_info` | — | `{editor, widget}`: whether the editor has keyboard focus, and the focused widget's class |
 
 ### Menu & commands
 
@@ -129,6 +131,7 @@ when the active tab is not an editor.
 | `menu.invoke` | `{path: ["Run", "Run Buffer"]}` | triggers the menu action |
 | `menu.list` | — | `{actions: [...]}` (titles, shortcuts, enabled/checked state) |
 | `command.run` | `{id}` | runs a registered command by id |
+| `plugin.status` | — | `{available, plugins: [{name, path, bundled, disabled, loaded, error, diagnostics: [{level, code, file, line, col, message, text}]}], script_failures: {path: message}}` |
 
 ### Editor
 
@@ -138,6 +141,7 @@ when the active tab is not an editor.
 | `editor.save` | — | saves the current file |
 | `editor.save_as` | `{path}` | saves to `path` |
 | `editor.set_text` | `{text}` | replaces the whole buffer |
+| `editor.go_to_line` | `{spec}` (`"12"` or `"12:3"`, 1-based) | Go to Line without its dialog; `{ok}` |
 | `editor.type` | `{text}` | synthesized keystrokes (auto-indent, bracket-match fire) |
 | `editor.press` | `{key, mods?: ["ctrl","shift","alt","meta"]}` | one keystroke |
 | `editor.get_text` | — | `{text, modified, path}` (truncated over 4 MB) |

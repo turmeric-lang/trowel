@@ -42,6 +42,24 @@ PluginHost::PluginHost(MainWindow* mainWindow, QObject* parent)
     // forms like (+ 1 2) and (vec-of ...) work out of the box.
     env_ = turi_env_new();
 
+    // libturi's preload registers its natives UNTYPED: it hands the
+    // elaborator a typed stub for some (nil-value, cons, int->float, ...) but
+    // not the rest, so a call to one warns TUR-W0040 "unknown name; will
+    // runtime-dispatch" and its result types as :int.  For a string helper
+    // that is worse than noise: `(defn f [w : cstr] : cstr (str-concat "a" w))`
+    // is a hard TUR-E0708 (a cstr function returning int).  Plugins cannot
+    // fix it themselves -- a sandboxed env refuses `(load
+    // "stdlib/str-build.tur")`, the module that defines these with types --
+    // so give the elaborator the return types of the string helpers a plugin
+    // reaches for.  The registry is process-wide, so this covers the host env
+    // and every plugin env.  Upstream: docs/reported/
+    // libturi-preload-natives-are-untyped.md.
+    static const char* const kStringNatives[] = {
+        "int->str", "show-int", "show-float", "str-concat", "sym->str",
+    };
+    for (const char* name : kStringNatives)
+        tur_native_sig_register(name, TUR_NRT_CSTR);
+
     // P4: the snippet session is shared across editors (one active at a time).
     snippet_ = new SnippetSession();
 
@@ -319,10 +337,12 @@ bool PluginHost::loadPlugin(const QString& name, const PluginSource& src)
     QFile f(src.path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         qWarning("[PluginHost] cannot read %s", qPrintable(src.path));
+        pluginErrors_.insert(name, QStringLiteral("cannot read %1").arg(src.path));
         return false;
     }
     const QByteArray source = f.readAll();
     f.close();
+    pluginErrors_.remove(name);
 
     const QString pluginDir = QFileInfo(src.path).path();
     PluginManifest manifest = parseManifest(pluginDir + "/manifest.tur");
@@ -348,7 +368,10 @@ bool PluginHost::loadPlugin(const QString& name, const PluginSource& src)
     }
 
     TuriEnv* env = turi_env_new_sandboxed();
-    if (!env) return false;
+    if (!env) {
+        pluginErrors_.insert(name, QStringLiteral("could not create a sandboxed env"));
+        return false;
+    }
     // The sandbox env has no trowel-* natives of its own; re-register the
     // host API into it (the shared-spice-image route is not exposed by the
     // pinned libturi).  The context is shared: the natives are the host's API.
@@ -374,13 +397,45 @@ bool PluginHost::loadPlugin(const QString& name, const PluginSource& src)
     rec.granted = granted;
     plugins_.insert(name, rec);
 
+    // Collect the load's diagnostics through the env's sink rather than
+    // letting them go to stderr, so a failure records WHAT failed (the
+    // returned error says only "elaboration error") and plugin.status can
+    // report it.  They are echoed to stderr below, so the log is unchanged.
+    // The sink is cleared afterwards: later evals in this env (commands,
+    // hooks) keep libturi's default reporting.
+    QVector<PluginDiag> diags;
+    turi_env_set_diag_sink(
+        env,
+        [](TuriEnv*, int level, const char* code, const char* file, uint32_t line,
+           uint32_t col, uint32_t, const char* message, void* ud) {
+            PluginDiag d;
+            d.level = level;
+            d.code = QString::fromUtf8(code ? code : "");
+            d.file = QString::fromUtf8(file ? file : "");
+            d.line = static_cast<int>(line);
+            d.col = static_cast<int>(col);
+            d.message = QString::fromUtf8(message ? message : "");
+            static_cast<QVector<PluginDiag>*>(ud)->append(d);
+        },
+        &diags);
     TuriValue result = turi_eval_with_path(
         env, source.constData(), src.path.toUtf8().constData());
+    turi_env_set_diag_sink(env, nullptr, nullptr);
+    for (const auto& d : std::as_const(diags))
+        qWarning("[PluginHost] %s", qPrintable(d.toString()));
+    pluginDiags_.insert(name, diags);
 
     if (turi_is_error(result)) {
         const char* msg = turi_error_message(result);
         qWarning("[PluginHost] plugin %s failed: %s",
                  qPrintable(name), msg ? msg : "(unknown)");
+        // The first error diagnostic says what went wrong; the returned
+        // message ("elaboration error") only says that something did.
+        QString why = QString::fromUtf8(msg ? msg : "(unknown)");
+        for (const auto& d : std::as_const(diags)) {
+            if (d.level == 0) { why = d.toString(); break; }
+        }
+        pluginErrors_.insert(name, why);
         if (mainWindow_) {
             mainWindow_->statusBar()->show();
             mainWindow_->statusBar()->showMessage(
@@ -418,6 +473,39 @@ void PluginHost::unloadPlugin(const QString& name)
         }
     }
     turi_env_free(env);
+}
+
+QString PluginHost::PluginDiag::toString() const
+{
+    static const char* const kLevels[] = {"error", "warning", "note", "help"};
+    const char* lvl = (level >= 0 && level < 4) ? kLevels[level] : "diagnostic";
+    QString where = file;
+    if (line > 0) where += QStringLiteral(":%1:%2").arg(line).arg(col);
+    QString out = where.isEmpty() ? QString() : where + QStringLiteral(": ");
+    out += QString::fromLatin1(lvl);
+    if (!code.isEmpty()) out += QStringLiteral(" [%1]").arg(code);
+    return out + QStringLiteral(": ") + message;
+}
+
+QVector<PluginHost::PluginStatus> PluginHost::pluginStatus() const
+{
+    const QSet<QString> disabled = Settings::instance().disabledPlugins();
+    QStringList names = discovered_.keys();
+    names.sort();
+    QVector<PluginStatus> out;
+    for (const auto& name : names) {
+        const PluginSource& src = discovered_[name];
+        PluginStatus st;
+        st.name = name;
+        st.path = src.path;
+        st.bundled = src.bundled;
+        st.disabled = disabled.contains(name);
+        st.loaded = plugins_.contains(name);
+        st.error = pluginErrors_.value(name);
+        st.diagnostics = pluginDiags_.value(name);
+        out << st;
+    }
+    return out;
 }
 
 void PluginHost::loadAll()
@@ -517,6 +605,7 @@ void PluginHost::loadSyntaxPlugins()
             const char* msg = turi_error_message(result);
             qWarning("[PluginHost] syntax plugin %s failed: %s",
                      qPrintable(name), msg ? msg : "(unknown)");
+            scriptFailures_.insert(path, QString::fromUtf8(msg ? msg : "(unknown)"));
             continue;
         }
 
@@ -546,6 +635,7 @@ void PluginHost::loadKeymap()
             const char* msg = turi_error_message(bresult);
             qWarning("[PluginHost] bundled keymap failed: %s",
                      msg ? msg : "(unknown)");
+            scriptFailures_.insert(bundledPath, QString::fromUtf8(msg ? msg : "(unknown)"));
         } else {
             qDebug("[PluginHost] loaded bundled keymap");
         }
@@ -569,6 +659,7 @@ void PluginHost::loadKeymap()
         const char* msg = turi_error_message(result);
         qWarning("[PluginHost] keymap failed: %s",
                  msg ? msg : "(unknown)");
+        scriptFailures_.insert(keymapPath, QString::fromUtf8(msg ? msg : "(unknown)"));
         if (mainWindow_) {
             mainWindow_->statusBar()->showMessage(
                 QStringLiteral("Keymap error: %1").arg(

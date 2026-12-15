@@ -25,6 +25,10 @@ DocsEntry ParseEntry(const QJsonObject& o, DocsEntry::Section section) {
     e.added = o["added"].toString();
     e.words = o["words"].toString();
     for (const QJsonValue& s : o["symbols"].toArray()) e.symbols << s.toString();
+    for (const QJsonValue& t : o["tags"].toArray()) {
+        const QString tag = t.toString().trimmed();
+        if (!tag.isEmpty() && !e.tags.contains(tag)) e.tags << tag;
+    }
     return e;
 }
 
@@ -149,6 +153,42 @@ QStringList DocsPack::categories(DocsEntry::Section section) const {
     QStringList out;
     for (const DocsEntry& e : entries_)
         if (e.section == section && !out.contains(e.category)) out << e.category;
+    return out;
+}
+
+bool DocsPack::hasTags() const {
+    for (const DocsEntry& e : entries_)
+        if (e.section == DocsEntry::Section::Guide && !e.tags.isEmpty()) return true;
+    return false;
+}
+
+QStringList DocsPack::guideTags() const {
+    if (!hasTags()) return {};
+    const QString other = QString::fromLatin1(kOtherTag);
+    QStringList out;
+    bool anyUntagged = false;
+    for (const DocsEntry& e : entries_) {
+        if (e.section != DocsEntry::Section::Guide) continue;
+        if (e.tags.isEmpty()) anyUntagged = true;
+        for (const QString& t : e.tags)
+            if (!out.contains(t)) out << t;
+    }
+    // "other" last, whether it is the pseudo-tag or (unlikely) a real one.
+    const bool realOther = out.removeAll(other) > 0;
+    std::sort(out.begin(), out.end(), [](const QString& a, const QString& b) {
+        return QString::localeAwareCompare(a, b) < 0;
+    });
+    if (anyUntagged || realOther) out << other;
+    return out;
+}
+
+QVector<const DocsEntry*> DocsPack::guidesWithTag(const QString& tag) const {
+    const bool other = tag == QLatin1String(kOtherTag);
+    QVector<const DocsEntry*> out;
+    for (const DocsEntry& e : entries_) {
+        if (e.section != DocsEntry::Section::Guide) continue;
+        if (e.tags.contains(tag) || (other && e.tags.isEmpty())) out << &e;
+    }
     return out;
 }
 

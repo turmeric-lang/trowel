@@ -1,6 +1,7 @@
 #include "app/docs_view.h"
 
 #include <QApplication>
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QHBoxLayout>
@@ -8,6 +9,7 @@
 #include <QPalette>
 #include <QRegularExpression>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSplitter>
 #include <QTextBrowser>
 #include <QTextDocument>
@@ -23,6 +25,7 @@ namespace {
 constexpr int kPathRole = Qt::UserRole;
 constexpr int kRecentCount = 10;
 const char* kQuickstart = "guides/quickstart.html";
+const char* kGuideViewKey = "docs/guideView";
 
 QString Esc(const QString& s) { return s.toHtmlEscaped(); }
 
@@ -87,6 +90,36 @@ DocsView::DocsView(QWidget* parent) : TabContent(parent) {
     search_->setPlaceholderText("Search guides and API…");
     search_->setClearButtonEnabled(true);
     leftLay->addWidget(search_);
+
+    // Categories | Tags: how the Guides section is grouped.  Two checkable
+    // buttons rather than a combo box -- it is a two-way view switch, as on
+    // the website and in Try Turmeric.  Hidden until a pack with tags loads.
+    viewSwitch_ = new QWidget(left);
+    auto* switchLay = new QHBoxLayout(viewSwitch_);
+    switchLay->setContentsMargins(0, 0, 0, 0);
+    switchLay->setSpacing(0);
+    viewGroup_ = new QButtonGroup(viewSwitch_);
+    viewGroup_->setExclusive(true);
+    const struct { const char* id; const char* label; } views[] = {
+        {"category", "Categories"}, {"tag", "Tags"}};
+    for (const auto& v : views) {
+        auto* b = new QToolButton(viewSwitch_);
+        b->setText(QString::fromLatin1(v.label));
+        b->setCheckable(true);
+        b->setAutoRaise(false);
+        b->setProperty("guideView", QString::fromLatin1(v.id));
+        b->setToolTip(QStringLiteral("Group the guides by %1")
+                          .arg(QString::fromLatin1(v.id)));
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        viewGroup_->addButton(b);
+        switchLay->addWidget(b);
+    }
+    viewSwitch_->setVisible(false);
+    leftLay->addWidget(viewSwitch_);
+    {
+        const QString saved = QSettings().value(kGuideViewKey).toString();
+        guideView_ = saved == "tag" ? QStringLiteral("tag") : QStringLiteral("category");
+    }
     nav_ = new QTreeWidget(left);
     nav_->setHeaderHidden(true);
     nav_->setUniformRowHeights(true);
@@ -134,6 +167,9 @@ DocsView::DocsView(QWidget* parent) : TabContent(parent) {
         if (QTreeWidgetItem* first = nav_->topLevelItem(0))
             onNavCurrentChanged(first);
     });
+    connect(viewGroup_, &QButtonGroup::buttonClicked, this, [this](QAbstractButton* b) {
+        setGuideView(b->property("guideView").toString());
+    });
     connect(backButton_, &QToolButton::clicked, this, &DocsView::goBack);
     connect(forwardButton_, &QToolButton::clicked, this, &DocsView::goForward);
     connect(homeButton_, &QToolButton::clicked, this, &DocsView::showHome);
@@ -148,6 +184,9 @@ bool DocsView::loadPack(const QString& dir) {
     if (!pack_.load(dir)) return false;
     recent_.clear();
     for (const DocsEntry* e : pack_.recentlyAdded(kRecentCount)) recent_ << e->path;
+    viewSwitch_->setVisible(pack_.hasTags());
+    for (QAbstractButton* b : viewGroup_->buttons())
+        b->setChecked(b->property("guideView").toString() == guideView());
     buildNav();
     showHome();
     return true;
@@ -164,18 +203,84 @@ void DocsView::buildNav() {
         QFont f = top->font(0);
         f.setBold(true);
         top->setFont(0, f);
-        for (const QString& cat : pack_.categories(s.sec)) {
-            auto* catItem = new QTreeWidgetItem(top, {cat});
-            for (const DocsEntry& e : pack_.entries()) {
-                if (e.section != s.sec || e.category != cat) continue;
-                auto* it = new QTreeWidgetItem(catItem, {e.title});
-                it->setData(0, kPathRole, e.path);
+        if (s.sec == DocsEntry::Section::Guide) {
+            for (const auto& [name, entries] : guideGrouping()) {
+                auto* groupItem = new QTreeWidgetItem(top, {name});
+                for (const DocsEntry* e : entries) {
+                    auto* it = new QTreeWidgetItem(groupItem, {e->title});
+                    it->setData(0, kPathRole, e->path);
+                }
+            }
+        } else {
+            for (const QString& cat : pack_.categories(s.sec)) {
+                auto* catItem = new QTreeWidgetItem(top, {cat});
+                for (const DocsEntry& e : pack_.entries()) {
+                    if (e.section != s.sec || e.category != cat) continue;
+                    auto* it = new QTreeWidgetItem(catItem, {e.title});
+                    it->setData(0, kPathRole, e.path);
+                }
             }
         }
         // Guides open on their first level so the nav isn't a blank wall;
         // the API list is long and a lookup tool, so it starts folded.
         if (s.sec == DocsEntry::Section::Guide) top->setExpanded(true);
     }
+}
+
+QVector<QPair<QString, QVector<const DocsEntry*>>> DocsView::guideGrouping() const {
+    QVector<QPair<QString, QVector<const DocsEntry*>>> out;
+    if (guideView() == "tag") {
+        for (const QString& tag : pack_.guideTags())
+            out.append({tag, pack_.guidesWithTag(tag)});
+        return out;
+    }
+    for (const QString& cat : pack_.categories(DocsEntry::Section::Guide)) {
+        QVector<const DocsEntry*> entries;
+        for (const DocsEntry& e : pack_.entries())
+            if (e.section == DocsEntry::Section::Guide && e.category == cat) entries << &e;
+        out.append({cat, entries});
+    }
+    return out;
+}
+
+QString DocsView::guideView() const {
+    return guideView_ == "tag" && pack_.hasTags() ? QStringLiteral("tag")
+                                                  : QStringLiteral("category");
+}
+
+bool DocsView::tagSwitchVisible() const { return pack_.hasTags(); }
+
+void DocsView::setGuideView(const QString& view) {
+    const QString v = view == "tag" ? QStringLiteral("tag") : QStringLiteral("category");
+    if (v == guideView_) return;
+    guideView_ = v;
+    QSettings().setValue(kGuideViewKey, v);
+    for (QAbstractButton* b : viewGroup_->buttons())
+        b->setChecked(b->property("guideView").toString() == guideView());
+    // The nav shows the grouping only while it is not listing search hits.
+    if (search_->text().simplified().isEmpty()) {
+        syncingNav_ = true;
+        buildNav();
+        if (!currentPath_.isEmpty()) selectNavItem(currentPath_);
+        syncingNav_ = false;
+    }
+    // The home page's Browse section follows the same grouping.
+    if (historyPos_ >= 0 && currentPath_.isEmpty()) render(history_[historyPos_], false);
+}
+
+QVector<QPair<QString, QStringList>> DocsView::guideGroups() const {
+    QVector<QPair<QString, QStringList>> out;
+    if (!search_->text().simplified().isEmpty()) return out;
+    const QTreeWidgetItem* guides = nav_->topLevelItem(0);
+    if (!guides) return out;
+    for (int i = 0; i < guides->childCount(); ++i) {
+        const QTreeWidgetItem* g = guides->child(i);
+        QStringList paths;
+        for (int j = 0; j < g->childCount(); ++j)
+            paths << g->child(j)->data(0, kPathRole).toString();
+        out.append({g->text(0), paths});
+    }
+    return out;
 }
 
 void DocsView::fillSearchResults(const QString& query) {
@@ -317,13 +422,12 @@ QString DocsView::homeHtml() const {
     }
     h += "</ul>";
 
-    h += "<h2>Browse</h2>";
-    for (const QString& cat : pack_.categories(DocsEntry::Section::Guide)) {
-        h += QStringLiteral("<p><b>%1</b><br>").arg(Esc(cat));
+    h += guideView() == "tag" ? "<h2>Browse by tag</h2>" : "<h2>Browse</h2>";
+    for (const auto& [name, entries] : guideGrouping()) {
+        h += QStringLiteral("<p><b>%1</b><br>").arg(Esc(name));
         QStringList links;
-        for (const DocsEntry& e : pack_.entries())
-            if (e.section == DocsEntry::Section::Guide && e.category == cat)
-                links << QStringLiteral("<a href='%1'>%2</a>").arg(Esc(e.path), Esc(e.title));
+        for (const DocsEntry* e : entries)
+            links << QStringLiteral("<a href='%1'>%2</a>").arg(Esc(e->path), Esc(e->title));
         h += links.join(" · ") + "</p>";
     }
     return h;

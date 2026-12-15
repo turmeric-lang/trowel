@@ -78,6 +78,10 @@ void turi_env_register_native_typed(TuriEnv* env, const char* name,
                                     TuriNativeFn fn, void* ud,
                                     TurNativeRetType ret);
 
+// runtime/globals.h: record a native's return type for the elaborator,
+// process-wide.  `name` is copied; last write wins.
+void tur_native_sig_register(const char* name, TurNativeRetType ret);
+
 // turi/env.h
 TuriEnv* turi_env_new(void);
 TuriEnv* turi_env_new_sandboxed(void);
@@ -89,6 +93,16 @@ void turi_env_allow(TuriEnv* env, TuriCaps cap);
 void turi_env_deny(TuriEnv* env, TuriCaps cap);
 TuriValue turi_env_get(TuriEnv* env, const char* name);
 void turi_env_set(TuriEnv* env, const char* name, TuriValue value);
+
+// turi/env.h + turi/eval.h: the per-env diagnostic sink.  While set, the env's
+// parse/elaboration diagnostics go to `cb` instead of stderr.  `level` is
+// DiagLevel (0 error, 1 warning, 2 note, 3 help); `code` and `file` may be "";
+// line/cols are 1-based, 0 when unknown.  NULL clears it.
+typedef void (*TuriDiagSinkFn)(TuriEnv* env, int level, const char* code,
+                               const char* file, uint32_t line,
+                               uint32_t col_start, uint32_t col_end,
+                               const char* message, void* ud);
+void turi_env_set_diag_sink(TuriEnv* env, TuriDiagSinkFn cb, void* ud);
 
 #ifdef __cplusplus
 }  // extern "C"

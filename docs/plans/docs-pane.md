@@ -105,6 +105,12 @@ Measured and probed against `turmeric-docs-v0.62.0.tar.gz`, not assumed.
   `guides` and `api` lists grouped by `category`, not a stored tree.
 - **Search is the pre-built `words` strings** (every term must match; titles,
   slugs and API symbols outrank body hits). No full-text index.
+- **Guides group by category or by tag** (a Categories | Tags switch above
+  the nav, from v0.73.0's pack, which gives each guide a `tags` list). It
+  follows Try Turmeric's docs pane: tags alphabetical, the untagged guides
+  under a trailing `other`, a guide with several tags listed under each, and
+  the home page's Browse section regrouped to match. The choice is remembered
+  (`docs/guideView`), and the switch is hidden for a pack without tags.
 - **Recently Added is by `added` date, newest 10, not "since the user's
   version".** The index records dates, not versions, so a since-version cut is
   not derivable; revisit if the pack grows a version field per entry.

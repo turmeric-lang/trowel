@@ -3780,18 +3780,32 @@ void MainWindow::goToLine() {
         this, "Go to Line", "Line:Column (e.g. 12:3):",
         QLineEdit::Normal, {}, &ok);
     if (!ok || text.isEmpty()) return;
+    goToLineSpec(text);
+}
+
+bool MainWindow::goToLineSpec(const QString& spec) {
+    EditorView* v = editorView();
+    if (!v) return false;
+    // "LINE" or "LINE:COL", both 1-based as the user sees them.
+    const QString text = spec.trimmed();
+    bool lineOk = false;
     int line = 0, col = 1;
     const int colon = text.indexOf(':');
     if (colon >= 0) {
-        line = text.left(colon).toInt();
-        col = text.mid(colon + 1).toInt();
+        line = text.left(colon).trimmed().toInt(&lineOk);
+        col = text.mid(colon + 1).trimmed().toInt();
         if (col < 1) col = 1;
     } else {
-        line = text.toInt();
+        line = text.toInt(&lineOk);
     }
-    if (line < 1) return;
-    const int pos = v->posFromLineCol(line, col);
-    if (pos < 0) return;
+    if (!lineOk || line < 1) return false;
+    // Past the end goes to the last line, as most editors do.
+    line = qMin(line, v->lineCount());
+    // posFromLineCol is 0-based (Scintilla's own numbering); it clamps the
+    // column to the line's end.  Passing the 1-based values straight through
+    // landed one line and one column past what was asked for.
+    const int pos = v->posFromLineCol(line - 1, col - 1);
+    if (pos < 0) return false;
     v->setCursorPos(pos);
     v->setSelection(pos, pos);
     auto* sci = v->sciWidget();
@@ -3799,6 +3813,7 @@ void MainWindow::goToLine() {
         sci->scrollCaret();
         sci->QWidget::setFocus(Qt::OtherFocusReason);  // qualified: see EditorView::focusEditor
     }
+    return true;
 }
 
 void MainWindow::toggleComment() {

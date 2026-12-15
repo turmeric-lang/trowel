@@ -47,7 +47,11 @@ retires itself once upstream fixes it. Delete the staging block then.
 
 ## Upstream fix
 
-Designate `.tag` in every constructor in `value.h`, and the initializer at
+Done on turmeric branch `claude/loving-ritchie-ebu3kr` (2026-12-15), not yet
+released: every constructor now designates `.tag`, and `stage-release.sh`
+compiles the embedding headers as C++20 so this cannot come back unnoticed.
+Upstream record: `docs/archive/turi-headers-not-cxx-under-gcc.md`. The change:
+designate `.tag` in every constructor in `value.h`, and in the initializer at
 `fiber.h:123`. It is valid C99 and changes nothing for C callers.
 
 ## What the fix unlocks

@@ -1,30 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <identity> <entitlements-plist> <app-bundle>" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+    echo "usage: $0 <identity> <entitlements-plist> <app-bundle> [<toolchain-entitlements-plist>]" >&2
     exit 2
 fi
 
 IDENTITY="$1"
 ENTITLEMENTS="$2"
 APP="$3"
+# The bundled `tur` JITs and dlopens the user's own freshly built libraries,
+# so it is signed with its own entitlements (resources/turmeric.entitlements).
+# Without the fourth argument it gets Trowel's, as before.
+TOOLCHAIN_ENTITLEMENTS="${4:-$ENTITLEMENTS}"
 
 if [[ ! -d "$APP" ]]; then
     echo "codesign-app: app bundle not found: $APP" >&2
     exit 1
 fi
 
-if [[ ! -f "$ENTITLEMENTS" ]]; then
-    echo "codesign-app: entitlements plist not found: $ENTITLEMENTS" >&2
-    exit 1
-fi
+for plist in "$ENTITLEMENTS" "$TOOLCHAIN_ENTITLEMENTS"; do
+    if [[ ! -f "$plist" ]]; then
+        echo "codesign-app: entitlements plist not found: $plist" >&2
+        exit 1
+    fi
+done
 
 sign_one() {
     local path="$1"
+    local plist="${2:-$ENTITLEMENTS}"
     codesign --force --timestamp --options runtime \
         --sign "$IDENTITY" \
-        --entitlements "$ENTITLEMENTS" \
+        --entitlements "$plist" \
         "$path"
 }
 
@@ -39,8 +46,8 @@ TURMERIC_DIR="$APP/Contents/Resources/turmeric"
 if [[ -d "$TURMERIC_DIR" ]]; then
     while IFS= read -r -d '' candidate; do
         if is_macho "$candidate"; then
-            echo "codesign-app: signing $candidate"
-            sign_one "$candidate"
+            echo "codesign-app: signing $candidate (toolchain entitlements)"
+            sign_one "$candidate" "$TOOLCHAIN_ENTITLEMENTS"
         fi
     done < <(find "$TURMERIC_DIR" -type f -print0)
 fi

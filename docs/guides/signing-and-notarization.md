@@ -40,8 +40,16 @@ cmake --build build/macos-debug
 
 The POST_BUILD hook in `CMakeLists.txt` runs `scripts/codesign-app.sh`,
 which signs inside-out (bundled `tur` and any dylibs first, then the main
-executable, then the bundle) with `--options runtime` and the entitlements
-plist at `resources/trowel.entitlements`. On success:
+executable, then the bundle) with `--options runtime`. The bundled toolchain
+is signed with `resources/turmeric.entitlements`, everything else with
+`resources/trowel.entitlements`:
+
+| Binary | Entitlements | Why |
+|---|---|---|
+| `Contents/Resources/turmeric/bin/tur` | `allow-jit`, `disable-library-validation` | The REPL JIT-compiles inline-C definitions by default, as do the `jit` engine and the `compiled-repl` experiment; in a project with a `build.tur`, `tur repl` dlopens the library it just built with the user's `cc`, which is ad-hoc signed |
+| `Contents/MacOS/trowel` | `allow-jit` | A plugin granted `ffi` calls C through libturi's JIT. Library validation stays on |
+
+On success:
 
 ```
 codesign-app: verifying signature
@@ -52,8 +60,14 @@ codesign-app: assessing with spctl
 source=Developer ID
 ```
 
-Override the entitlements path with `-DTROWEL_CODESIGN_ENTITLEMENTS=<path>`
-if you need custom entitlements for a build.
+Override the entitlements paths with `-DTROWEL_CODESIGN_ENTITLEMENTS=<path>`
+(Trowel) and `-DTROWEL_CODESIGN_TOOLCHAIN_ENTITLEMENTS=<path>` (the bundled
+`tur`) if you need custom entitlements for a build.
+
+The release workflow checks both before notarizing: it reads the entitlements
+back with `codesign -d --entitlements -`, and runs the signed `tur` out of the
+bundle through `tur jit` and an inline-C REPL definition ("Check the signed
+bundle can JIT" in `.github/workflows/release.yml`).
 
 ### Verifying by hand
 
@@ -106,10 +120,16 @@ missing).
   the Developer ID certificate lost its issuing intermediate. Reinstall the
   "Developer ID - G2" intermediate from Apple's PKI page.
 - **App launches locally but crashes on a fresh Mac** — check Console.app
-  for hardened-runtime rejections. The entitlements plist starts empty;
-  add `com.apple.security.cs.disable-library-validation` first if a
-  bundled binary dlopens third-party plugins, or the JIT/unsigned-memory
-  entitlements only when a specific failure demands them.
+  for hardened-runtime rejections, and keep each entitlement to the binary
+  that needs it (the table above). A REPL that dies on its first inline-C
+  definition, or `tur jit` failing to map memory, is `tur` missing
+  `allow-jit`; a spice REPL that cannot load its own library is `tur`
+  missing `disable-library-validation`.
+- **Intel Macs** are not a release target (Turmeric ships `macos-arm64`
+  only). MIR on x86-64 macOS does not use `MAP_JIT`: it maps code `PROT_EXEC`
+  and `mprotect`s it writable, which the hardened runtime allows only with
+  `com.apple.security.cs.allow-unsigned-executable-memory`. An Intel build
+  would need that instead of `allow-jit`.
 - **`notarytool submit` returns `Invalid`** — fetch the log:
   ```
   xcrun notarytool log <submission-id> --keychain-profile trowel-notary

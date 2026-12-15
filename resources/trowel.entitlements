@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Trowel.app's own executable, under the hardened runtime.
+
+  allow-jit: plugins granted the `ffi` capability call C through libturi's
+  MIR JIT, which compiles a small call thunk per signature into MAP_JIT
+  memory. The hardened runtime refuses MAP_JIT without this entitlement.
+
+  Library validation stays ON for Trowel: a plugin that dlopens a library
+  not signed by our team is refused. The bundled `tur` has its own, wider
+  set: resources/turmeric.entitlements.
+-->
 <plist version="1.0">
-<dict/>
+<dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+</dict>
 </plist>

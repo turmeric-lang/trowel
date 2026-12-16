@@ -92,7 +92,9 @@ QAction* MakeAction(const QString& text, Command cmd, QObject* parent) {
 }
 
 // Like MakeAction but sets a specific menu role (for the macOS app menu).
-QAction* MakeActionWithRole(const QString& text, Command cmd,
+// Every caller is under an #ifdef, and on Windows none is compiled, so
+// -Werror=unused-function would reject it there.
+[[maybe_unused]] QAction* MakeActionWithRole(const QString& text, Command cmd,
                             QAction::MenuRole role, QObject* parent) {
     auto* a = MakeAction(text, cmd, parent);
     a->setMenuRole(role);

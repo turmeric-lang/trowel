@@ -238,7 +238,13 @@ void HandleWindowDrop(MainWindow* w, const QJsonObject& args, const Reply& reply
     QMimeData mime;
     mime.setUrls(urls);
     const QPoint pos(10, 10);
+    // Qt 6.12 added a QPointF constructor and deprecated this one (removed in
+    // 6.16); older Qt has only the QPoint one.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    QDragEnterEvent enter(QPointF(pos), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+#else
     QDragEnterEvent enter(pos, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+#endif
     QApplication::sendEvent(w, &enter);
     if (!enter.isAccepted()) { ReplyErr(reply, "drop_rejected", "window refused the drag"); return; }
     QDropEvent drop(QPointF(pos), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);

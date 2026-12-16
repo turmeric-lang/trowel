@@ -31,7 +31,7 @@ jobs:
           - name: Linux
             runner: ubuntu-24.04
           - name: macOS
-            runner: macos-14
+            runner: macos-latest
           - name: Windows
             runner: windows-latest
 

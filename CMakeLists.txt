@@ -390,6 +390,12 @@ if(_turmeric_key)
     if(DL_LIBRARY)
         target_link_libraries(trowel_lib PRIVATE ${DL_LIBRARY})
     endif()
+    # On Windows libturi uses Winsock (io_iocp.c, reactor.c) and shlwapi
+    # (fs/glob's PathMatchSpecA). Turmeric's own libturi target carries them as
+    # INTERFACE libraries; linking the archive by path drops that, so name them.
+    if(WIN32)
+        target_link_libraries(trowel_lib PRIVATE ws2_32 shlwapi)
+    endif()
 endif()
 
 if(APPLE)

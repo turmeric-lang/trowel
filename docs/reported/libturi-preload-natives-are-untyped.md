@@ -4,6 +4,13 @@
 plugins printed at load.
 **Severity:** medium. For an embedder it is not cosmetic: a typed function
 that calls one of these natives and returns a string fails to elaborate.
+**Status:** filed and fixed upstream on turmeric branch
+`claude/loving-ritchie-ebu3kr` (not yet released). The report is turmeric's
+`docs/archive/libturi-preload-natives-are-untyped.md`. Fix direction 1 below is
+what landed: a table generated from the stdlib declarations gives all 956
+built-in natives a return type, so none of them warn W0040 any more and the
+`:cstr` ones type as `:cstr`. Once a release carries it, the workaround below
+can go. Until then it is harmless: an entry already registered wins.
 **Upstream:** `src/turi/interpreter_natives.c` registers about 600 natives
 with `turi_env_register_native` (untyped). `src/turi/preload.c` gives the
 elaborator typed stubs for only some of them.

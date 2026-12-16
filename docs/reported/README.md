@@ -12,7 +12,7 @@ individual report files hold the detail.
 | Report | Severity | Status |
 |---|---|---|
 | [turi-value-h-not-cxx-under-gcc](turi-value-h-not-cxx-under-gcc.md) | high (Linux/Windows build) | worked around in `CMakeLists.txt`; fixed upstream on turmeric branch `claude/loving-ritchie-ebu3kr` (not yet released) |
-| [libturi-preload-natives-are-untyped](libturi-preload-natives-are-untyped.md) | medium (typed plugin code fails, W0040 noise) | string helpers worked around in `PluginHost`; upstream fix not yet filed |
+| [libturi-preload-natives-are-untyped](libturi-preload-natives-are-untyped.md) | medium (typed plugin code fails, W0040 noise) | string helpers worked around in `PluginHost`; fixed upstream on turmeric branch `claude/loving-ritchie-ebu3kr` (not yet released): every built-in native now has a registered return type |
 | [libturi-ffi-provider-not-installed](libturi-ffi-provider-not-installed.md) | medium (plugin `extern-c` returned nil) | worked around: Trowel links `libtur_mir.a` and calls `tur_jit_ffi_install()`; fixed upstream on turmeric branch `claude/loving-ritchie-ebu3kr` (not yet released): `jit_engine.h` declares it, and an uninstalled provider is an error, not nil |
 
 Filed upstream from the same pass, with nothing to work around in Trowel, and

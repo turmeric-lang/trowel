@@ -68,19 +68,21 @@ did not, but its claim that the setting is invisible to the REPL did:
   `dlopen`. Prompt evaluation is unchanged. So the setting is observable in
   the REPL, but only in how a spice project is loaded.
 - **`compiled-repl`** (an experiment since 0.72) compiles every turn. It is
-  off unless enabled in Experiment Flags, and it currently breaks Evaluate:
-  a `(load ...)`ed file's output repeats on every later turn (upstream
-  `docs/reported/compiled-repl-load-reruns-top-level-effects.md`).
+  off unless enabled in Experiment Flags, and through v0.73.0 it breaks
+  Evaluate: a `(load ...)`ed file's output repeats on every later turn.
+  Fixed upstream on turmeric branch `claude/loving-ritchie-ebu3kr`, not yet
+  released (`docs/archive/compiled-repl-load-reruns-top-level-effects.md`).
 
 Consequences for Trowel, all handled 2026-12-15:
 
 - On macOS the signed `tur` needs `com.apple.security.cs.allow-jit` (and,
   for the `cc` + `dlopen` spice path, `disable-library-validation`):
   `resources/turmeric.entitlements`, checked by the release workflow.
-- With Engine set to `jit`, every run prints six c2mir warnings about the
-  preamble before the program's output (upstream
-  `docs/reported/jit-c2mir-warnings-on-every-program.md`). Trowel passes
-  them through; they are not about the user's code.
+- With Engine set to `jit`, every run on v0.73.0 prints six c2mir warnings
+  about the preamble before the program's output. Trowel passes them
+  through; they are not about the user's code. Fixed upstream on turmeric
+  branch `claude/loving-ritchie-ebu3kr`, not yet released
+  (`docs/archive/jit-c2mir-warnings-on-every-program.md`).
 
 ## Goals
 

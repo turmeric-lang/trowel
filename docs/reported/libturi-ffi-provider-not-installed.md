@@ -3,8 +3,10 @@
 **Found:** 2026-12-15, against v0.73.0, checking what the JIT means for Trowel.
 **Severity:** medium. The `ffi` plugin capability did nothing: every
 `extern-c` call in a plugin returned nil, with no error.
-**Upstream:** filed as turmeric `docs/reported/libturi-ffi-provider-not-exposed-to-embedders.md`
-(on branch `claude/loving-ritchie-ebu3kr`).
+**Upstream:** fixed on turmeric branch `claude/loving-ritchie-ebu3kr`, not yet
+released (`docs/archive/libturi-ffi-provider-not-exposed-to-embedders.md`):
+the staged `jit_engine.h` declares `tur_jit_ffi_install()`, and with no
+provider an `extern-c` call is an error naming it instead of nil.
 
 ## What happened
 
@@ -29,5 +31,7 @@ toolchain (checked with `/usr/include` hidden). Pinned by
 
 ## Retire when
 
-Upstream declares the function in a staged header. Then drop the local
-declaration in `turi_api.h` and include that header instead. Keep the call.
+A pinned release ships the fix (`jit_engine.h` declares the function). Then
+drop the local declaration in `turi_api.h` and include `jit_engine.h` instead.
+Keep the call: from that release on, forgetting it fails every plugin
+`extern-c` call loudly, where it used to return nil.

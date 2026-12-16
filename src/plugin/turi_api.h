@@ -86,8 +86,8 @@ void tur_native_sig_register(const char* name, TurNativeRetType ret);
 // turi/jit_ffi.c: install the MIR-backed FFI provider the interpreter calls
 // C through.  `tur` calls it from main(); an embedder has to as well, or every
 // extern-c binds to a stub that returns nil.  In libturi.a (and needs
-// libtur_mir.a) but declared in no shipped header -- see
-// docs/reported/libturi-ffi-provider-not-exposed.md.
+// libtur_mir.a) but, through v0.73.0, declared in no shipped header -- see
+// docs/reported/libturi-ffi-provider-not-installed.md.
 void tur_jit_ffi_install(void);
 #endif
 
